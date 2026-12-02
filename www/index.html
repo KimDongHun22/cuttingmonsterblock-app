@@ -2290,6 +2290,7 @@ html.native-share .share-tools{ display:none; }
 
     <button class="btn-secondary" id="btn-ranking-back">처음 화면으로</button>
     <button class="ranking-reset-link" id="btn-ranking-reset">🗑️ 랭킹 초기화</button>
+    <button class="ranking-reset-link" id="btn-privacy-options" type="button" hidden>🔒 광고 개인정보 설정</button>
     </div></div>
 
     <div id="ranking-reset-overlay">
@@ -2397,7 +2398,7 @@ html.native-share .share-tools{ display:none; }
     <div class="share-box">
       <h3 class="share-title">⚔️ 도전장 보내기</h3>
       <img id="share-card-img" alt="점수 카드">
-      <label class="share-name-row">이름 <input id="share-name" maxlength="8" placeholder="최대 8글자 (비우면 용사)" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="share-name-row">닉네임 <input id="share-name" maxlength="8" placeholder="최대 8글자 (비우면 용사)" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <button class="btn-primary" id="share-go" type="button">⚔️ 도전장 보내기</button>
       <div class="share-tools">
         <button class="btn-secondary" id="share-copy" type="button">📋 글 복사</button>
@@ -7713,13 +7714,55 @@ const ART = (function(){
       adDbgEl.textContent = 'AD점검 v'+'3\n'+adLogs.join('\n');
     }catch(e){}
   }
+  /* ---------- (앱) 광고 동의 확인 (유럽 EEA·영국·스위스 사용자에게만) ----------
+     구글 동의 도구(UMP)가 사용자 위치를 보고 '동의가 필요한 지역'일 때만 동의 화면을 띄운다. 한국 등 다른 지역은 아무것도 안 뜬다.
+     동의 문구는 AdMob 사이트 '개인정보 보호 및 메시지'에서 만든다(앱 코드에는 없음). 순서: 동의 확인 → (필요하면 동의 화면) → 광고 준비.
+     동의가 없으면 광고를 요청하지 않고, 광고 버튼에서는 '광고를 불러오지 못했어요' 안내가 나온다. */
+  const CONSENT_DEBUG_EEA = false;   // 점검용: true 로 바꾸면 유럽에 있는 것처럼 동의 화면을 시험한다 (시험 기기 ID 필요)
+  const CONSENT_TEST_DEVICE_IDS = [];
+  let admobConsentP = null;
+  function admobPrivacyBtn(info){
+    const b = $('#btn-privacy-options'); if(!b) return;
+    b.hidden = !(info && info.privacyOptionsRequirementStatus === 'REQUIRED');   // 유럽 등 '설정 버튼이 필요한 지역'에서만 보임
+  }
+  function admobConsent(){
+    if(!admobConsentP){
+      adLog('동의 확인 시작');
+      admobConsentP = (async ()=>{
+        let info = await (CONSENT_DEBUG_EEA ? ADMOB_PLUGIN.requestConsentInfo({ debugGeography: 1, testDeviceIdentifiers: CONSENT_TEST_DEVICE_IDS }) : ADMOB_PLUGIN.requestConsentInfo());
+        adLog('동의 상태 '+info.status+(info.isConsentFormAvailable?' (화면있음)':'')+' 광고가능:'+info.canRequestAds);
+        if(info.isConsentFormAvailable && info.status === 'REQUIRED'){
+          info = await ADMOB_PLUGIN.showConsentForm();
+          adLog('동의 화면 후 '+info.status+' 광고가능:'+info.canRequestAds);
+        }
+        admobPrivacyBtn(info);
+        return info;
+      })().catch(e=>{ adLog('동의 확인 실패 '+((e&&e.message)||e)); admobConsentP = null; throw e; });
+    }
+    return admobConsentP;
+  }
   function admobEnsureInit(){
     if(!admobInitP){
       adLog('초기화 시작');
-      admobInitP = ADMOB_PLUGIN.initialize({ initializeForTesting: ADMOB_TESTING }).then(r=>{ adLog('초기화 완료'); return r; }).catch(e=>{ adLog('초기화 실패 '+((e&&e.message)||e)); admobInitP = null; throw e; });
+      admobInitP = admobConsent().then(info=>{
+        if(!info.canRequestAds){ const ce = new Error('동의 없음: 광고를 요청할 수 없어요'); ce.needConsent = true; throw ce; }
+        return ADMOB_PLUGIN.initialize({ initializeForTesting: ADMOB_TESTING });
+      }).then(r=>{ adLog('초기화 완료'); return r; }).catch(e=>{ adLog('초기화 실패 '+((e&&e.message)||e)); admobInitP = null; throw e; });
     }
     return admobInitP;
   }
+  // 랭킹 화면의 '광고 개인정보 설정' 버튼: 동의를 바꾸고 싶은 사용자가 구글 설정 화면을 다시 연다.
+  (function(){
+    const pb = $('#btn-privacy-options'); if(!pb) return;
+    pb.addEventListener('click', async ()=>{
+      sfxClick(); if(!ADMOB_PLUGIN) return;
+      try{
+        await ADMOB_PLUGIN.showPrivacyOptionsForm();
+        adPre = null; admobConsentP = null; admobInitP = null;   // 바뀐 동의로 다시 확인
+        try{ admobPrivacyBtn(await admobConsent()); }catch(e){}
+      }catch(e){ adLog('개인정보 설정 열기 실패 '+((e&&e.message)||e)); showToast('설정 화면을 열지 못했어요. 잠시 뒤 다시 눌러 주세요', 3000); }
+    });
+  })();
   // 보상 완료·닫힘·실패 신호 받기 (한 번만 등록). 신호가 하나라도 빠져도 아래 '앱으로 돌아옴' 감시가 정리해 준다.
   let admobListening = false;
   function admobListen(){
@@ -7809,6 +7852,7 @@ const ART = (function(){
       if(nativeAd === me){ nativeAd = null; me.done = true; }
       adPre = null;
       setAdLoading(false);
+      if(e && e.needConsent){ admobConsentP = null; adNotify('광고의 동의가 필요합니다'); return; }   // 버튼을 다시 누르면 동의를 다시 확인(동의 화면 다시 표시)   // 동의가 없어서 광고를 못 받는 경우 (유럽 등)
       adNotify('광고를 불러오지 못했어요. 인터넷을 확인하고 잠시 뒤 다시 눌러 주세요');
       admobPreloadSoon(5000);
       return;
