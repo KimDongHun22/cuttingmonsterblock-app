@@ -1818,6 +1818,7 @@ html.native-share .share-tools{ display:none; }
 .duel-card .b3{ display:block; width:100%; padding:11px; margin-top:10px; border-radius:14px; border:2px solid #b79cf0; background:rgba(150,110,230,.22); font-family:inherit; font-weight:800; font-size:15px; color:#f1e8ff; cursor:pointer; }
 .duel-card .b3[hidden]{ display:none; }
 .duel-card .b2{ display:block; width:100%; padding:10px; margin-top:10px; background:none; border:0; font-family:inherit; color:var(--text-dim); font-weight:700; font-size:13px; cursor:pointer; }
+#duel-app[hidden], #kg-app[hidden]{ display:none; }   /* (v37) '앱으로 열기' 버튼: 안드로이드 웹에서만 보인다 */
 .duel-card .note{ margin:2px 0 0; font-size:11.5px; color:var(--text-dim); word-break:keep-all; }
 #my-rank, #ranking-screen-last{ margin:9px 0 0; font-size:12px; color:var(--text-dim); word-break:keep-all; text-wrap:balance; }
 
@@ -2369,6 +2370,7 @@ html.native-share .share-tools{ display:none; }
       <div class="t" id="duel-title"></div>
       <div class="rec" id="duel-rec"></div>
       <div class="q">이 기록을 깨볼까요?</div>
+      <button class="b1" id="duel-app" type="button" hidden>📱 앱으로 열고 도전하기</button>
       <button class="b1" id="duel-accept" type="button">⚔️ 도전하기</button>
       <button class="b3" id="duel-tut" type="button" hidden>📖 게임방법 보고 도전하기</button>
       <button class="b2" id="duel-later" type="button">나중에 할게요</button>
@@ -2394,6 +2396,7 @@ html.native-share .share-tools{ display:none; }
     <div class="kg-ico">🌐</div>
     <h2>최적의 환경에서<br>즐겨보세요!</h2>
     <p class="kg-d">카카오톡 안에서는 게임이 <b>조금 느리게</b> 보일 수 있어요.<br>더 부드럽고 선명한 화면을 위해<br><b id="kg-rec">Safari나 Chrome</b>으로 열기를 추천해요.<span id="kg-chal" hidden><br><span class="kg-ok">도전장은 그대로 이어져요 👍</span></span></p>
+    <button class="kg-btn kg-b1" id="kg-app" type="button" hidden>📱 앱으로 열기 (추천)</button>
     <button class="kg-btn kg-b1" id="kg-b1" type="button"></button>
     <button class="kg-btn kg-b2" id="kg-b2" type="button"></button>
     <button class="kg-copy" id="kg-copy" type="button">🔗 주소 복사하기</button>
@@ -7699,11 +7702,11 @@ const ART = (function(){
   /* ---------- (앱) 진짜 보상형 광고 (AdMob) ----------
      앱(안드로이드)에서는 위의 가짜 광고 대신 AdMob 보상형 광고를 보여준다. 웹에서는 예전 가짜 광고 그대로.
      · 광고를 끝까지 봐서 '보상 완료' 신호가 올 때만 보상을 준다. 중간에 닫으면 보상 없음.
-     · ★ 지금은 구글이 공개한 '연습용 광고 ID'만 쓴다(진짜 광고·수익 없음). 출시 전에 진짜 광고 단위 ID로 바꾸고 ADMOB_TESTING 을 false 로 바꾼다.
+     · ★ 진짜 광고 단위 ID를 쓴다(출시용). 개발·시험 중에는 이 광고를 직접 누르지 않는다(무효 클릭 방지). 연습용 ID로 되돌릴 때는 ADMOB_REWARDED_ID 를 구글 연습용 'ca-app-pub-3940256099942544/5224354917' 로, ADMOB_TESTING 을 true 로 바꾼다.
      · 광고가 안 뜨면(인터넷 없음 등) 안내만 하고 보상은 주지 않는다. */
   const ADMOB_PLUGIN = (IS_APP && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob) || null;
-  const ADMOB_REWARDED_ID = 'ca-app-pub-3940256099942544/5224354917';   // 구글 연습용 보상형 광고 ID
-  const ADMOB_TESTING = true;
+  const ADMOB_REWARDED_ID = 'ca-app-pub-9620735918750889/5502971943';   // 진짜 보상형 광고 단위 ID (AdMob '보상형_부스터')
+  const ADMOB_TESTING = false;
   let admobInitP = null, nativeAd = null;   // nativeAd = { kind, earned, done } (광고 한 번의 진행 상태)
   // 점검용: 광고가 어디까지 진행됐는지 화면 위쪽에 작게 보여준다. (평소엔 꺼 둠)
   const AD_DEBUG = false;   // 점검 칸 보기: true 로 바꾸면 화면 위에 광고 진행 기록이 나온다 (평소엔 꺼 둠)
@@ -8464,6 +8467,30 @@ const ART = (function(){
   function kakaoGateWanted(){ return KAKAO_GATE_ENABLED && IS_KAKAO && IS_MOBILE_UA && !kakaoSnoozed(); }
   // 외부 브라우저로 열 주소: 도전장이 있으면 ?d= 로 실어 보낸다 (안드로이드 Chrome 열기는 # 를 실을 수 없어서 쿼리를 쓴다)
   function externalUrl(){ return GAME_URL + (lastChallengePayload ? '?d=' + lastChallengePayload : ''); }
+  /* ---------------- (v37) 앱으로 열기 (안드로이드 웹 전용) ----------------
+     앱이 설치되어 있으면 앱이 열리고(도전장도 그대로 이어짐), 없으면 Play 스토어 설치 화면으로 간다.
+     아이폰·PC·앱 안에서는 쓰지 않는다. (앱이 설치된 폰은 링크를 누르면 브라우저를 거치지 않고 바로 앱이 열리는데,
+     카카오톡 같은 인앱 브라우저는 그게 안 될 수 있어서 이 버튼을 따로 둔다) */
+  const APP_PACKAGE = 'com.cuttingmonsterblock.game';
+  const PLAY_URL = 'https://play.google.com/store/apps/details?id=' + APP_PACKAGE;
+  const IS_IN_APP = document.documentElement.classList.contains('is-app');   // 앱(Capacitor) 안에서 실행 중인지 (웹 파일에는 IS_APP 이 없어서 따로 둔다)
+  const APP_OPEN_WANTED = !IS_IN_APP && IS_ANDROID;
+  function appIntentUrl(){
+    const q = lastChallengePayload ? '?d=' + lastChallengePayload : '';   // 안드로이드는 # 를 intent 에 못 실어서 ?d= 로 보낸다 (앱이 둘 다 읽는다)
+    return 'intent://' + GAME_URL.replace(/^https?:\/\//, '') + q +
+      '#Intent;scheme=https;package=' + APP_PACKAGE + ';S.browser_fallback_url=' + encodeURIComponent(PLAY_URL) + ';end';
+  }
+  function openInApp(){
+    sfxClick();
+    location.href = appIntentUrl();
+    setTimeout(()=>{   // 카톡 안에서 열리지 않았을 때 안내
+      const g = $('#kakao-gate');
+      if(document.hidden || !g || g.hidden) return;
+      $('#kg-note').textContent = '열리지 않았어요. 아래 Chrome으로 열기를 눌러 주세요.';
+    }, 1800);
+  }
+  $('#duel-app').addEventListener('click', openInApp);
+  $('#kg-app').addEventListener('click', openInApp);
   function showKakaoPrompt(next){
     kakaoPromptOpen = true; kakaoNext = next || null;
     $('#kg-rec').textContent = IS_ANDROID ? 'Chrome' : 'Safari나 Chrome';
@@ -8471,6 +8498,9 @@ const ART = (function(){
     $('#kg-b1').textContent = IS_ANDROID ? '✨ Chrome으로 열기 (추천)' : '✨ 기본 브라우저(Safari)로 열기';
     $('#kg-b2').innerHTML  = IS_ANDROID ? '🌐 기본 브라우저로 열기 <small>(삼성 인터넷 등)</small>' : '🌐 Chrome으로 열기';
     $('#kg-note').textContent = '';
+    $('#kg-app').hidden = !APP_OPEN_WANTED;   // (v37) 안드로이드: '앱으로 열기'를 맨 위 추천으로
+    if(APP_OPEN_WANTED){ $('#kg-b1').className = 'kg-btn kg-b2'; $('#kg-b1').textContent = '🌐 Chrome으로 열기'; }
+    else $('#kg-b1').className = 'kg-btn kg-b1';
     $('#kakao-gate').hidden = false;
   }
   function closeKakaoPrompt(){
@@ -8522,6 +8552,11 @@ const ART = (function(){
     // 제목은 항상 두 줄: 1줄 "⚔️ OO님이", 2줄 "도전장을 보냈어요!" (이름이 길어 1줄이 넘치면 글자를 조금 줄이고, 그래도 안 되면 그 줄만 줄바꿈)
     $('#duel-title').innerHTML = '<span class="l1">⚔️ '+escHtml(c.name)+'님이</span><span class="l2">'+(again ? '도전 결과를 보냈어요!' : '도전장을 보냈어요!')+'</span>';
     $('#duel-rec').innerHTML = '<span class="rs">공주구출</span><span class="cr">👑</span><span class="rn">'+c.princesses+'명</span><span class="rsc">'+c.score.toLocaleString('en-US')+'점</span>';
+    // (v37) 안드로이드 웹: '앱으로 열고 도전하기'를 가장 눈에 띄게, 웹에서 바로 하기는 보조 버튼으로
+    $('#duel-app').hidden = !APP_OPEN_WANTED;
+    const dAcc = $('#duel-accept');
+    dAcc.className = APP_OPEN_WANTED ? 'b3' : 'b1';
+    dAcc.textContent = APP_OPEN_WANTED ? '🌐 웹에서 도전하기' : '⚔️ 도전하기';
     $('#duel-tut').hidden = tutSeen();   // 게임방법을 아직 안 본 사람(입문자)에게만 보인다
     $('#duel-overlay').hidden = false;
     const ttl = $('#duel-title'); ttl.style.fontSize = ''; ttl.classList.remove('wrap1');
@@ -8566,14 +8601,14 @@ const ART = (function(){
     try{ sessionStorage.setItem(CS_KEY, p); }catch(e){}
     if(IS_STANDALONE){ try{ const a = (localStorage.getItem(CS_KEY) || '').split('|').filter(Boolean).filter(x=> x !== p); a.push(p); localStorage.setItem(CS_KEY, a.slice(-6).join('|')); }catch(e){} }
   }
-  function handleChallengeHash(){
+  function handleChallengeHash(force){
     const c = parseChallengeHash();
     if(!c) return;
     const payload = rawChallengePayload();
     lastChallengePayload = payload;
     if(IS_STANDALONE){ try{ history.replaceState(null, '', location.pathname); }catch(e){} }
     if(c.uid === myUid()) return;   // 내가 보낸 링크를 내가 연 경우
-    const seen = chalSeenBefore(payload);
+    const seen = force === true ? false : chalSeenBefore(payload);   // (v37) 앱 링크로 열린 경우는 같은 도전장이어도 다시 보여 준다
     chalMarkSeen(payload);
     addChallenger(c);
     if(rankingScreen.classList.contains('active')) renderRankingScreen();   // 랭킹 화면을 보던 중이면 목록도 바로 갱신
@@ -8584,6 +8619,25 @@ const ART = (function(){
   }
   window.addEventListener('hashchange', handleChallengeHash);
   handleChallengeHash();
+  /* (v37) (앱) 도전장 링크를 눌러 앱이 열렸을 때: 링크 안의 도전 기록을 이 앱의 랭킹에 넣고 도전 창을 띄운다.
+     앱이 꺼져 있다가 링크로 켜진 경우(getLaunchUrl)와 이미 켜져 있던 경우(appUrlOpen) 모두 처리한다. 웹에서는 아무 일도 하지 않는다. */
+  (function(){
+    const cap = window.Capacitor;
+    const AppPlugin = cap && cap.Plugins && cap.Plugins.App;
+    if(!(IS_IN_APP && AppPlugin && AppPlugin.addListener)) return;
+    let lastUrl = '', lastAt = 0;
+    function fromAppUrl(u){
+      const m = /[#&?]d=([^&#\s]+)/.exec(String(u || ''));
+      if(!m) return;
+      const now = Date.now();
+      if(u === lastUrl && now - lastAt < 3000) return;   // 두 경로로 같은 링크가 연달아 오는 것 방지
+      lastUrl = u; lastAt = now;
+      try{ history.replaceState(history.state, '', location.pathname + '#d=' + m[1]); }catch(e){}
+      handleChallengeHash(true);
+    }
+    AppPlugin.addListener('appUrlOpen', (ev)=> fromAppUrl(ev && ev.url));
+    if(AppPlugin.getLaunchUrl){ try{ AppPlugin.getLaunchUrl().then(r=>{ if(r && r.url) fromAppUrl(r.url); }).catch(()=>{}); }catch(e){} }
+  })();
 
   /* ---------------- (v35) 확대/축소 방지 + 화면 복귀 처리 ----------------
      아이폰 사파리와 카카오톡 같은 인앱 브라우저는 viewport 의 user-scalable=no 를 무시하고
