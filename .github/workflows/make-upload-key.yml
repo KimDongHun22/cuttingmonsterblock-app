@@ -1,0 +1,38 @@
+name: 업로드 키 만들기 (딱 한 번만)
+
+# 구글 플레이에 앱을 올릴 때 쓰는 '업로드 키'를 만들어요. 딱 한 번만 실행하세요.
+# 먼저 저장소 Settings → Secrets → Actions 에 UPLOAD_KEYSTORE_PASSWORD (직접 정한 긴 비밀번호)를 넣어 두어야 해요.
+on:
+  workflow_dispatch:
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: 업로드 키 만들기
+        env:
+          PW: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$PW" || { echo "UPLOAD_KEYSTORE_PASSWORD 비밀값이 없어요"; exit 1; }
+          test ${#PW} -ge 12 || { echo "비밀번호는 12글자 이상으로 해 주세요"; exit 1; }
+          keytool -genkeypair -v -storetype PKCS12 \
+            -keystore upload-keystore.p12 -alias upload \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PW" -keypass "$PW" \
+            -dname "CN=MINDON, O=MINDON Co. Ltd., C=KR"
+          base64 -w0 upload-keystore.p12 > upload-keystore.base64.txt
+          keytool -list -keystore upload-keystore.p12 -storepass "$PW" | head -6
+
+      - name: 키 파일 올리기 (하루 뒤 자동 삭제 — 받은 직후 직접 지우세요)
+        uses: actions/upload-artifact@v4
+        with:
+          name: upload-key-temp
+          path: |
+            upload-keystore.p12
+            upload-keystore.base64.txt
+          retention-days: 1
